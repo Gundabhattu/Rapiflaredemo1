@@ -2,7 +2,7 @@ import asyncio
 import json
 import unittest
 
-from asgi import app
+from app import app
 
 
 async def request_app(path, method="GET", body=b"", headers=()):
