@@ -1,5 +1,5 @@
 """Deterministic PDF table extraction; no model or network calls."""
-import argparse, re, zipfile, tempfile
+import argparse, json, re, zipfile, tempfile
 from pathlib import Path
 import fitz
 try:
@@ -50,9 +50,24 @@ def extract(paths):
     if len({r['Product'] for r in products})!=len(products): raise ValueError('Duplicate product names')
     return products,sources,audit
 
-def export(products,sources,audit,output):
+def catalog_columns(products):
     preferred=['Product','Device Type','Manufacturer','Compute Platforms','Compute Module Families','Compute Modules','Memory [GB]','Memory Type','Max AI Performance (TOPS) [TOPS]','Max AI Performance, Super mode (TOPS) [TOPS]','Max FP4 AI Performance (TFLOPS) [TFLOPS]','Power Envelope min (W)','Power Envelope max (W)','Power Envelope, Super mode max (W)','Max Power Consumption [W]','Min Operating Temp (device) [°C]','Max Operating Temp (device) [°C]','Lifecycle Status']
     keys=set().union(*(r.keys() for r in products)); cols=[k for k in preferred if k in keys]+sorted(keys-set(preferred)-{'Description'})+['Description']
+    return cols
+
+def export_public_catalog(products,sources,audit):
+    source_headers=['Product','Field','Value','PDF','Page','Category','Raw evidence']
+    source_records=[]
+    for i,row in enumerate(sources,1):
+        record=dict(zip(source_headers,row)); record['id']=i; source_records.append(record)
+    cols=catalog_columns(products)
+    catalog={'products':products,'fields':cols,'sources':source_records,'stats':{'products':len(products),'sources':len(sources),'rows':sum(row[3] for row in audit),'fields':len(cols)},'ai_available':False}
+    path=Path(__file__).resolve().parent/'public'/'catalog.json'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('w',encoding='utf-8') as f: json.dump(catalog,f,ensure_ascii=False,separators=(',',':'),allow_nan=False)
+
+def export(products,sources,audit,output):
+    cols=catalog_columns(products)
     if Workbook is None:
         return write_xlsx(output, [("Products",[cols]+[[r.get(k) for k in cols] for r in products]),("Sources",[["Product","Field","Value","PDF","Page","Category","Raw evidence"]]+sources),("Extraction audit",[["Product","PDF","Pages","Table rows","Catalog values","Status"]]+audit),("Coverage",[["Field","Products populated","Products missing"]]+[[k,sum(k in r for r in products),sum(k not in r for r in products)] for k in cols])])
     wb=Workbook.create()
@@ -75,5 +90,5 @@ def main():
             paths=list(Path(tmp).glob('*.pdf'))
         else: paths=list(path.rglob('*.pdf'))
         if not paths: raise SystemExit('No PDFs found')
-        products,sources,audit=extract(paths); export(products,sources,audit,a.output); print(f'{len(products)} products; {len(sources)} sourced values; {sum(r[3] for r in audit)} table rows')
+        products,sources,audit=extract(paths); export(products,sources,audit,a.output); export_public_catalog(products,sources,audit); print(f'{len(products)} products; {len(sources)} sourced values; {sum(r[3] for r in audit)} table rows')
 if __name__=='__main__': main()

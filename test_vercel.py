@@ -1,82 +1,49 @@
-import asyncio
 import json
 import unittest
+from pathlib import Path
 
-from app import app
-
-
-async def request_app(path, method="GET", body=b"", headers=()):
-    messages = []
-    received = False
-
-    async def receive():
-        nonlocal received
-        if received:
-            return {"type": "http.disconnect"}
-        received = True
-        return {"type": "http.request", "body": body, "more_body": False}
-
-    async def send(message):
-        messages.append(message)
-
-    raw_path = path.encode()
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": "1.1",
-        "method": method,
-        "scheme": "http",
-        "path": path,
-        "raw_path": raw_path,
-        "query_string": b"",
-        "root_path": "",
-        "headers": list(headers),
-        "client": ("127.0.0.1", 12345),
-        "server": ("127.0.0.1", 80),
-    }
-    await app(scope, receive, send)
-    response = next(message for message in messages if message["type"] == "http.response.start")
-    content = b"".join(
-        message.get("body", b"")
-        for message in messages
-        if message["type"] == "http.response.body"
-    )
-    return response["status"], content
+ROOT = Path(__file__).resolve().parent
 
 
-class TestVercelApp(unittest.TestCase):
-    def request(self, *args, **kwargs):
-        return asyncio.run(request_app(*args, **kwargs))
+class TestStaticDeployment(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.public = ROOT / "public"
+        cls.catalog = json.loads((cls.public / "catalog.json").read_text(encoding="utf-8"))
+        cls.config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+        cls.script = (cls.public / "app.js").read_text(encoding="utf-8")
 
-    def test_home_serves_frontend(self):
-        status, content = self.request("/")
-        self.assertEqual(status, 200)
-        self.assertIn(b"Rapidflare", content)
+    def test_static_site_assets_exist(self):
+        for name in ("index.html", "app.js", "style.css", "catalog.json"):
+            self.assertTrue((self.public / name).is_file(), name)
 
-    def test_catalog_api_returns_expected_counts(self):
-        status, content = self.request("/api/catalog")
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(content)["stats"]["products"], 20)
+    def test_vercel_serves_only_static_output(self):
+        self.assertIsNone(self.config["framework"])
+        self.assertEqual(self.config["outputDirectory"], "public")
 
-    def test_question_api_returns_source_backed_answer(self):
-        body = json.dumps({"question": "Which products are EOL?"}).encode()
-        status, content = self.request(
-            "/api/ask",
-            "POST",
-            body,
-            [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
-        )
-        result = json.loads(content)
-        self.assertEqual(status, 200)
+    def test_static_catalog_has_expected_records(self):
         self.assertEqual(
-            {row["product"] for row in result["rows"]},
-            {"Jetson TX2", "NRU-120S", "reComputer Industrial J2012"},
+            self.catalog["stats"],
+            {"products": 20, "sources": 529, "rows": 466, "fields": 82},
         )
+        self.assertFalse(self.catalog["ai_available"])
 
-    def test_invalid_question_returns_frontend_error_shape(self):
-        status, content = self.request("/api/ask", "POST", b'{"question":[]}')
-        self.assertEqual(status, 400)
-        self.assertIn("error", json.loads(content))
+    def test_every_static_catalog_value_has_evidence(self):
+        catalog_values = {
+            (product["Product"], field): value
+            for product in self.catalog["products"]
+            for field, value in product.items()
+            if value is not None and value != ""
+        }
+        source_values = {
+            (source["Product"], source["Field"]): source["Value"]
+            for source in self.catalog["sources"]
+        }
+        self.assertEqual(catalog_values, source_values)
+
+    def test_static_frontend_does_not_depend_on_python_api(self):
+        self.assertIn("fetch('/catalog.json')", self.script)
+        self.assertNotIn("fetch('/api/", self.script)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "app.py": {
-      "includeFiles": "{catalog.xlsx,web/**}"
-    }
-  }
+  "framework": null,
+  "outputDirectory": "public"
 }

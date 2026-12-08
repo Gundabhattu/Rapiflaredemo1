@@ -5,8 +5,6 @@ import argparse, json, os, re, webbrowser
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 from openpyxl import load_workbook
-from fastapi import FastAPI, HTTPException, Request as APIRequest
-from fastapi.responses import FileResponse, JSONResponse
 
 ROOT = Path(__file__).resolve().parent
 RAM='Memory [GB]'; TOPS='Max AI Performance (TOPS) [TOPS]'; SUPER='Max AI Performance, Super mode (TOPS) [TOPS]'; POWER='Power Envelope max (W)'; P_MIN='Power Envelope min (W)'; SP_MAX='Power Envelope, Super mode max (W)'; SP_MIN='Power Envelope, Super mode min (W)'; TMIN='Min Operating Temp (device) [°C]'; TMAX='Max Operating Temp (device) [°C]'; LIFE='Lifecycle Status'; DEVICE='Device Type'; PLATFORM='Compute Platforms'; FP4='Max FP4 AI Performance (TFLOPS) [TFLOPS]'
@@ -164,14 +162,14 @@ class Catalog:
 
 class Handler(BaseHTTPRequestHandler):
     def send_data(self,data,code=200,mime='application/json; charset=utf-8'):
-        b=json.dumps(data,ensure_ascii=False).encode() if mime.startswith('application/json') else data
+        b=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode() if mime.startswith('application/json') else data
         self.send_response(code); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(b))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         p=urlsplit(self.path).path
         if p=='/api/catalog': return self.send_data(self.server.catalog.data())
-        assets={'/':('index.html','text/html; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8')}
+        assets={'/':('index.html','text/html; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/catalog.json':('catalog.json','application/json; charset=utf-8')}
         if p in assets:
-            name,mime=assets[p]; return self.send_data((ROOT/'web'/name).read_bytes(),mime=mime)
+            name,mime=assets[p]; return self.send_data((ROOT/'public'/name).read_bytes(),mime=mime)
         self.send_data({'error':'Not found'},404)
     def do_POST(self):
         if urlsplit(self.path).path!='/api/ask': return self.send_data({'error':'Not found'},404)
@@ -192,55 +190,5 @@ def main():
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()
-
-def create_api():
-    api=FastAPI(docs_url=None,redoc_url=None)
-    catalog=Catalog(ROOT/'catalog.xlsx')
-
-    @api.exception_handler(HTTPException)
-    async def http_error(request: APIRequest, exc: HTTPException):
-        return JSONResponse({'error':exc.detail},status_code=exc.status_code,headers=exc.headers)
-
-    @api.get('/',include_in_schema=False)
-    def home():
-        return FileResponse(ROOT/'web'/'index.html')
-
-    @api.get('/style.css',include_in_schema=False)
-    def stylesheet():
-        return FileResponse(ROOT/'web'/'style.css',media_type='text/css')
-
-    @api.get('/app.js',include_in_schema=False)
-    def frontend_script():
-        return FileResponse(ROOT/'web'/'app.js',media_type='text/javascript')
-
-    @api.get('/api/catalog')
-    def get_catalog():
-        return catalog.data()
-
-    @api.post('/api/ask')
-    async def ask(request: APIRequest):
-        content_length=request.headers.get('content-length')
-        if content_length is not None:
-            try: declared_size=int(content_length)
-            except ValueError as exc: raise HTTPException(status_code=400,detail='Invalid request size.') from exc
-            if not 0<declared_size<=20000: raise HTTPException(status_code=400,detail='Invalid request size.')
-        raw_body=await request.body()
-        if not 0<len(raw_body)<=20000: raise HTTPException(status_code=400,detail='Invalid request size.')
-        try: body=json.loads(raw_body)
-        except (json.JSONDecodeError,UnicodeDecodeError) as exc: raise HTTPException(status_code=400,detail='Invalid JSON request body.') from exc
-        if not isinstance(body,dict): raise HTTPException(status_code=400,detail='Invalid question or context.')
-        question=body.get('question',''); context=body.get('context',[])
-        if not isinstance(question,str) or len(question)>2000 or not isinstance(context,list) or any(not isinstance(item,str) for item in context):
-            raise HTTPException(status_code=400,detail='Invalid question or context.')
-        try: return catalog.ask(question,body.get('ai') is True,context)
-        except ValueError as exc: raise HTTPException(status_code=400,detail=str(exc)) from exc
-
-    @api.get('/{path:path}',include_in_schema=False)
-    def not_found(path: str):
-        raise HTTPException(status_code=404,detail='Not found')
-
-    return api
-
-app=create_api()
 
 if __name__=='__main__': main()
