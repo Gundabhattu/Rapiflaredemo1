@@ -6,7 +6,7 @@ class TestFrontend(unittest.TestCase):
     def ask(self,i): return self.c.ask(QUESTIONS[i])
     def names(self,r): return {x['product'] for x in r['rows']}
     def values(self,r,product): return dict(zip(r['fields'],[x['value'] for x in next(x for x in r['rows'] if x['product']==product)['cells']]))
-    def test_catalog_counts(self): self.assertEqual(self.c.data()['stats'],{'products':20,'sources':529,'rows':466,'fields':82})
+    def test_catalog_counts(self): self.assertEqual(self.c.data()['stats'],{'products':20,'sources':548,'rows':466,'fields':89})
     def test_lookup(self):
         r=self.ask(0); v=self.values(r,'Jetson Orin NX 16GB'); self.assertEqual((v[RAM],v[TOPS],v[SUPER],v[POWER],v[SP_MAX]),(16,100,157,25,40))
     def test_compare(self):

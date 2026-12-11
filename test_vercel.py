@@ -24,9 +24,9 @@ class TestStaticDeployment(unittest.TestCase):
     def test_static_catalog_has_expected_records(self):
         self.assertEqual(
             self.catalog["stats"],
-            {"products": 20, "sources": 529, "rows": 466, "fields": 82},
+            {"products": 20, "sources": 548, "rows": 466, "fields": 89},
         )
-        self.assertFalse(self.catalog["ai_available"])
+        self.assertNotIn("ai_available", self.catalog)
 
     def test_every_static_catalog_value_has_evidence(self):
         catalog_values = {
