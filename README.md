@@ -49,12 +49,9 @@ py -m pip install -r requirements.txt
 py app.py
 ```
 
-Open http://127.0.0.1:8501 in your browser if it does not open automatically. Keep the terminal running; Ctrl+C stops the server. Use `python3` instead of `py` on macOS/Linux. To use another workbook or port: `py app.py --catalog catalog.xlsx --port 8502`. After regenerating the workbook, restart the server. Run `py -m unittest -v test_frontend` for regression tests. The server binds to localhost only, not a public deployment.
+Open http://127.0.0.1:8501 in your browser if it does not open automatically. Keep the terminal running; Ctrl+C stops the server. Use `python3` instead of `py` on macOS/Linux. To use another workbook or port: `py app.py --catalog catalog.xlsx --port 8502`. After regenerating the workbook, restart the server. Run `py -m unittest -v test_frontend` for regression tests. The server binds to localhost.
 
 - **Product assistant:** five live sample questions, free-text input, per-cell PDF/page and raw evidence, visible constraints and unknowns. Offline mode is a deterministic rule-based query interpreter, not an LLM or a general-purpose natural-language agent. It recognizes a limited vocabulary; review the applied filters and use the explorer/compare view for other questions. Offline questions are independent (no conversational context).
 - **Catalog explorer:** search by identity/family/manufacturer, filter platform/RAM/lifecycle, inspect all populated specifications and evidence.
 - **Compare products:** choose any two products; show overview or all populated fields side by side.
 For the Loom, demonstrate the five tasks in native ChatGPT. The browser can show the workbook-derived catalog and trace individual fields.
-
-## Deploy to Vercel
-The Vercel site is static: it serves `public/` directly and loads `public/catalog.json` in the browser, avoiding serverless runtime dependencies. The local `py app.py` server remains available for development. `py ingest.py` refreshes the workbook and static JSON together. Push the repository to GitHub and import it at [vercel.com/new](https://vercel.com/new); use the `public` output directory with no build command. The static deployment runs locally in the browser from the published catalog JSON.
